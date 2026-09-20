@@ -3,6 +3,7 @@ package com.github.oxc.project.oxcintellijplugin.oxlint
 import com.github.oxc.project.oxcintellijplugin.backend.oxlint.lsp.OxlintLspIntegrationProvider
 import com.github.oxc.project.oxcintellijplugin.backend.oxlint.settings.OxlintSettings
 import com.github.oxc.project.oxcintellijplugin.backend.tool.ToolEditorWatcher
+import com.github.oxc.project.oxcintellijplugin.backend.tool.ToolLspClientDescriptor
 import com.github.oxc.project.oxcintellijplugin.shared.ConfigurationMode
 import com.github.oxc.project.oxcintellijplugin.shared.OxcTool
 import com.github.oxc.project.oxcintellijplugin.shared.OxcToolApi
@@ -98,6 +99,46 @@ class ServerLifecycleTest : OxcFixtureTestCase() {
     restartOverRpc()
 
     waitUntil("a new server is running") { runningServers().singleOrNull().let { it != null && it !== firstServer } }
+  }
+
+  fun testUnexpectedStopRestartsTheServer() {
+    myFixture.configureFromTempProjectFile("index.js")
+    val firstServer = runningServer()
+
+    terminateServerProcess(firstServer)
+    waitUntil("the server has stopped unexpectedly") { firstServer.state == LspServerState.ShutdownUnexpectedly }
+
+    waitForANewServerThatOpenedTheFile(firstServer)
+  }
+
+  fun testUnexpectedStopRestartsAServerForAFileOpenOnlyInAnotherClient() {
+    val file = myFixture.configureFromTempProjectFile("index.js").virtualFile
+    val firstServer = runningServer()
+
+    whileOpenOnlyInAnotherClient(file) {
+      terminateServerProcess(firstServer)
+      waitForANewServerThatOpenedTheFile(firstServer)
+    }
+  }
+
+  fun testQueuedRecoveryDoesNotRestartAHealthyDescriptorReuse() {
+    myFixture.configureFromTempProjectFile("index.js")
+    val firstServer = runningServer()
+    val descriptor = firstServer.descriptor as ToolLspClientDescriptor
+    val listener = descriptor.lspServerListener
+    val manager = LspClientManager.getInstance(project)
+
+    ApplicationManager.getApplication().invokeAndWait {
+      listener.serverStopped(false)
+      manager.stopClients(OxlintLspIntegrationProvider::class.java)
+      manager.ensureClientStarted(OxlintLspIntegrationProvider::class.java, descriptor)
+    }
+
+    val replacement = runningServer()
+    PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+
+    assertSame(descriptor, replacement.descriptor)
+    assertSame(replacement, runningServer())
   }
 
   fun testRestartOverRpcDoesNotStartAServerThatNoOpenFileNeeds() {
@@ -225,6 +266,14 @@ class ServerLifecycleTest : OxcFixtureTestCase() {
       PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
       Thread.sleep(100)
     }
+  }
+
+  private fun terminateServerProcess(server: LspClient) {
+    val descriptor = server.descriptor as ToolLspClientDescriptor
+    val processHandler = descriptor.processHandlerForTest
+      ?: throw AssertionError("The language server process has not started")
+    val destroy = ApplicationManager.getApplication().executeOnPooledThread { processHandler.destroyProcess() }
+    PlatformTestUtil.waitForFuture(destroy, 30_000)
   }
 
   /**

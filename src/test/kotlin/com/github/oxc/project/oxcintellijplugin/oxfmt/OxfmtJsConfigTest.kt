@@ -162,6 +162,55 @@ class OxfmtJsConfigTest : OxcFixtureTestCase() {
     waitUntil("the indent is 5") { CodeStyle.getIndentOptions(file).INDENT_SIZE == 5 }
   }
 
+  /** Two servers, the inner one without a config of its own, find the same config. */
+  fun testFilesUnderTwoServerRootsSettleOnOneRead() {
+    FakePackages.tool(myFixture, "node_modules/oxfmt", "oxfmt")
+    myFixture.addFileToProject("packages/app/package.json", """{ "name": "app-package" }""")
+    FakePackages.tool(myFixture, "packages/app/node_modules/oxfmt", "oxfmt")
+    val config = myFixture.addFileToProject("oxfmt.config.ts", "export default { tabWidth: 6 };\n").virtualFile
+    val outer = myFixture.addFileToProject("index.js", "")
+    val inner = myFixture.addFileToProject("packages/app/index.js", "")
+
+    assertOverlaysSettle(config, outer, inner, indent = 6)
+  }
+
+  /** Two pnpm workspaces, each with its own `vite-plus`, and a `vite.config.ts` only at the root. */
+  fun testVitePlusWorkspacesWithTheRootViteConfigSettleOnOneRead() {
+    for (name in listOf("a", "b")) {
+      myFixture.addFileToProject("packages/$name/package.json", """{ "name": "$name" }""")
+      FakePackages.vitePlus(myFixture, "packages/$name/node_modules/vite-plus")
+    }
+    val config = myFixture.addFileToProject("vite.config.ts", "export default { fmt: { tabWidth: 7 } };\n").virtualFile
+    val a = myFixture.addFileToProject("packages/a/src/index.ts", "")
+    val b = myFixture.addFileToProject("packages/b/src/index.ts", "")
+
+    assertOverlaysSettle(config, a, b, indent = 7)
+  }
+
+  /**
+   * Both files find [config] from different server roots. As the platform does it, each refresh makes both
+   * ask again, so this fails if each read's refresh starts another one.
+   */
+  private fun assertOverlaysSettle(config: VirtualFile, first: PsiFile, second: PsiFile, indent: Int) {
+    val firstLocation = locate(first.virtualFile)
+    val secondLocation = locate(second.virtualFile)
+    assertEquals(config, firstLocation.file)
+    assertEquals(config, secondLocation.file)
+    assertFalse("the files need different server roots", firstLocation.launch?.root == secondLocation.launch?.root)
+
+    val tracker = OxfmtOverlayTracker.getInstance(project)
+    repeat(5) { round ->
+      val before = tracker.modificationCount
+      val overlays = listOf(runModifier(first), runModifier(second))
+      if (overlays.all { it != null }) {
+        overlays.forEach { assertEquals(indent, it!!.getCommonSettings(JavascriptLanguage).indentOptions!!.INDENT_SIZE) }
+        return
+      }
+      waitUntil("a refresh after round $round", timeout = 60.seconds) { tracker.modificationCount > before }
+    }
+    fail("Each refresh started another read, so neither file kept an overlay")
+  }
+
   fun testFailureIsShownOnceUntilTheConfigChanges() {
     val config = myFixture.addFileToProject("oxfmt.config.ts", "throw new Error('broken config');\n").virtualFile
     val file = myFixture.addFileToProject("index.js", "")

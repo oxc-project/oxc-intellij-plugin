@@ -22,6 +22,14 @@ import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.vfs.VirtualFile
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -41,14 +49,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.cancellation.CancellationException
 
 private const val SCRIPT_RESOURCE = "/oxc/load-oxfmt-config.mjs"
 private const val TIMEOUT_REGISTRY_KEY = "oxc.fmt.config.load.timeout.ms"
@@ -77,8 +77,9 @@ sealed interface OxfmtJsConfigResult {
 
 /**
  * Reads JavaScript and TypeScript configs by running them with the project's Node, which is what the server
- * does, and only in a trusted project. Each config is read once until it, the interpreter or the project's
- * trust changes. A file that the config imports isn't watched, so changing one doesn't read it again.
+ * does, and only in a trusted project. Each config is read once for each server that finds it, until it,
+ * the interpreter or the project's trust changes. A file that the config imports isn't watched, so changing
+ * one doesn't read it again.
  *
  * Nothing hears about an interpreter change, because the JavaScript plugin's listener is internal. The
  * interpreter is part of each result's key, so the next file that asks reads the config again. A file whose
@@ -122,7 +123,13 @@ class OxfmtJsConfigLoader(private val project: Project, private val scope: Corou
 
   private data class FileStamp(val path: String, val modificationStamp: Long, val timeStamp: Long)
 
-  private val entries = ConcurrentHashMap<String, Entry>()
+  /**
+   * A config as one server finds it. Servers in two workspaces can find the same config, and with one entry
+   * for both, each file's ask replaced the other's read, and each read's refresh started the next one.
+   */
+  private data class Slot(val path: String, val root: String?, val vitePlusFolder: String?)
+
+  private val entries = ConcurrentHashMap<Slot, Entry>()
   private val untrustedNotified = AtomicBoolean()
 
   /** Counts [retryNodeFailures] calls. An entry older than this that failed for want of Node is read again. */
@@ -191,7 +198,7 @@ class OxfmtJsConfigLoader(private val project: Project, private val scope: Corou
     val key = keyOf(location)
     val generation = nodeRetries.get()
     var created: Entry? = null
-    val entry = entries.compute(location.file.path) { _, current ->
+    val entry = entries.compute(Slot(location.file.path, key.root, key.vitePlusFolder)) { _, current ->
       val failure = current?.takeIf { it.key == key }?.failure()
       val retry = failure != null &&
                   (retryFailure || failure.reason != OxfmtJsConfigFailure.ERROR && current.generation < generation)

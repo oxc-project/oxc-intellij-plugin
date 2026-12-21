@@ -1,6 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>Boshen/renovate", "helpers:pinGitHubActionDigestsToSemver"],
+  "updatePinnedDependencies": true,
   "packageRules": [
     {
       "groupName": "java",
@@ -8,14 +9,14 @@
       "rangeStrategy": "auto"
     },
     {
-      "description": "Keep the nested fixture packages on older Oxlint and Oxfmt releases than their workspace root, so they can't be hoisted.",
-      "matchFileNames": ["src/test/testData/package-managers/*/packages/nested/**"],
+      "description": "Kotlin and the rpc plugin must be updated together to a compatible pair: https://plugins.jetbrains.com/docs/intellij/configuring-split-mode.html#required-gradle-plugin-and-library-versions",
+      "matchManagers": ["gradle"],
+      "matchDepNames": ["org.jetbrains.kotlin.jvm", "org.jetbrains.kotlin.plugin.serialization", "rpc"],
       "enabled": false
     },
     {
-      "description": "The workflow installs the fixtures with these exact package manager versions, and Yarn's committed release is named after its version.",
+      "description": "The package manager tests assert these fixtures' exact Oxlint, Oxfmt and Vite+ versions, the nested packages must stay older than their workspace root so they can't be hoisted, and the workflow installs each fixture with its exact package manager version (Yarn's committed release is named after its version).",
       "matchFileNames": ["src/test/testData/package-managers/**"],
-      "matchDepTypes": ["packageManager"],
       "enabled": false
     }
   ]

@@ -7,7 +7,7 @@
 ### Fixed
 
 - Oxlint diagnostics that cover only a line break, such as `@stylistic/semi` and `@stylistic/comma-dangle` at the end of a line, are now underlined after the line instead of not showing in the editor.
-- Oxlint's and Oxfmt's language servers start again when they stop unexpectedly, such as when `killall node` ends them, instead of staying stopped until a manual restart. After three restarts in a minute, a tool's servers stay stopped.
+- Oxlint's and Oxfmt's language servers start again when they stop unexpectedly, such as when `killall node` ends them, instead of staying stopped until a manual restart. After three restarts in a minute, a server that stops again stays stopped until you restart it.
 
 ## [0.1.0] - 2026-11-19
 

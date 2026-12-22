@@ -1,5 +1,6 @@
 package com.github.oxc.project.oxcintellijplugin.oxlint
 
+import com.github.oxc.project.oxcintellijplugin.backend.lsp.LspServerRestartPolicy
 import com.github.oxc.project.oxcintellijplugin.backend.oxlint.lsp.OxlintLspIntegrationProvider
 import com.github.oxc.project.oxcintellijplugin.backend.oxlint.settings.OxlintSettings
 import com.github.oxc.project.oxcintellijplugin.shared.ConfigurationMode
@@ -18,18 +19,23 @@ import java.nio.file.Path
 class ServerRecoveryTest : OxcFixtureTestCase() {
 
   fun testUnexpectedStopOfOneServerLeavesEveryRootWithARunningServer() {
-    for (folder in listOf("a", "b")) {
-      addPackageWithOwnServer(folder)
-      myFixture.configureFromTempProjectFile("$folder/index.js")
-    }
-    waitUntil("both servers are running") { runningRoots() == listOf("a", "b") }
-    val firstServers = servers().toSet()
+    startServersInTwoRoots()
 
-    terminateServerProcess(firstServers.single { rootName(it) == "a" })
+    terminateServerInAAndWaitForNewServers()
+  }
 
-    waitUntil("both roots have a new server") {
-      runningRoots() == listOf("a", "b") && servers().none { it in firstServers }
-    }
+  fun testServerThatStopsAfterTheLastAllowedRestartStaysStoppedAndTheOtherKeepsRunning() {
+    startServersInTwoRoots()
+    repeat(LspServerRestartPolicy.MAX_RESTARTS) { terminateServerInAAndWaitForNewServers() }
+    val lastServers = servers().toSet()
+    val stoppedServer = serverIn("a")
+
+    terminateServerProcess(stoppedServer)
+    waitUntil("the server has stopped") { stoppedServer.state == LspServerState.ShutdownUnexpectedly }
+    waitForAnyRestart()
+
+    assertEquals(lastServers, servers().toSet())
+    assertEquals(listOf("b"), runningRoots())
   }
 
   fun testServerThatFailsToInitializeIsNotRestarted() {
@@ -42,15 +48,36 @@ class ServerRecoveryTest : OxcFixtureTestCase() {
     myFixture.configureFromTempProjectFile("index.js")
     waitUntil("the server has failed") { servers().singleOrNull()?.state == LspServerState.ShutdownUnexpectedly }
     val failedServer = servers().single()
-    // Gives a restart the time to happen, so that its absence means something.
-    repeat(20) {
-      PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
-      Thread.sleep(100)
-    }
+    waitForAnyRestart()
 
     assertSame(failedServer, servers().single())
     val requests = Files.readAllLines(Path.of(failedServer.descriptor.roots.single().path, "requests.log"))
     assertSize(1, requests.filter { "\"method\":\"initialize\"" in it })
+  }
+
+  private fun startServersInTwoRoots() {
+    for (folder in listOf("a", "b")) {
+      addPackageWithOwnServer(folder)
+      myFixture.configureFromTempProjectFile("$folder/index.js")
+    }
+    waitUntil("both servers are running") { runningRoots() == listOf("a", "b") }
+  }
+
+  /** The platform can only stop all of a tool's servers, so the healthy one is replaced too. */
+  private fun terminateServerInAAndWaitForNewServers() {
+    val earlier = servers().toSet()
+    terminateServerProcess(serverIn("a"))
+    waitUntil("both roots have a new server") {
+      runningRoots() == listOf("a", "b") && servers().none { it in earlier }
+    }
+  }
+
+  /** Gives a restart the time to happen, so that its absence means something. */
+  private fun waitForAnyRestart() {
+    repeat(20) {
+      PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+      Thread.sleep(100)
+    }
   }
 
   /** The `package.json` beside `node_modules` is what makes the package lookup find the folder's own copy. */
@@ -64,6 +91,8 @@ class ServerRecoveryTest : OxcFixtureTestCase() {
 
   private fun runningRoots(): List<String> =
     servers().filter { it.state == LspServerState.Running }.map(::rootName).sorted()
+
+  private fun serverIn(root: String): LspClient = servers().single { rootName(it) == root }
 
   private fun rootName(server: LspClient): String = server.descriptor.roots.single().name
 

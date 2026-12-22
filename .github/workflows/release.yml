@@ -79,9 +79,18 @@ jobs:
         run: |
           gh release download $RELEASE_TAG --pattern "*signed.zip"
           FILENAME=`ls *signed.zip`
-          curl -i --header "Authorization: Bearer $PUBLISH_TOKEN" \
+
+          # A pre-release label such as v2.1.7-alpha.3 selects a release channel, as in build.gradle.kts.
+          CHANNEL=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            LABEL="${RELEASE_TAG#*-}"
+            CHANNEL=(--form-string "channel=${LABEL%%.*}")
+          fi
+
+          curl -i --fail-with-body --header "Authorization: Bearer $PUBLISH_TOKEN" \
           -F pluginId=27061 \
           -F file=@$FILENAME \
+          "${CHANNEL[@]}" \
           https://plugins.jetbrains.com/api/updates/upload
 
       # Create a pull request

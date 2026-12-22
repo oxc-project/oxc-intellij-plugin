@@ -8,6 +8,7 @@
 //   afterDiagnostic: code actions to answer with once diagnostics have been pulled after a code action
 //     request, because the platform can also pull them by itself before that
 //   hang: true to never answer a code action or formatting request
+//   failInitialize: true to answer initialize with an error
 //   initializeDelayMs: how long to wait before answering initialize, to keep the server starting
 //   answerDelayMs: how long to wait before answering a code action or formatting request
 //   formatting: text edits to answer a formatting request with, as { "start": [line, character],
@@ -73,6 +74,10 @@ function handle(message) {
 
   switch (message.method) {
     case "initialize":
+      if (fs.existsSync("fake-server.json") && script().failInitialize) {
+        send({ id: message.id, error: { code: -32603, message: "Scripted initialize failure" } });
+        break;
+      }
       // Some tests start this server without a script, so a missing one means no delay.
       later(fs.existsSync("fake-server.json") ? script().initializeDelayMs : undefined, {
         id: message.id,

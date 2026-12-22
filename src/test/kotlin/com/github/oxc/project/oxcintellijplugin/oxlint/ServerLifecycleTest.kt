@@ -9,6 +9,7 @@ import com.github.oxc.project.oxcintellijplugin.shared.OxcTool
 import com.github.oxc.project.oxcintellijplugin.shared.OxcToolApi
 import com.github.oxc.project.oxcintellijplugin.shared.oxlint.settings.OxlintSettingsApi
 import com.github.oxc.project.oxcintellijplugin.testutil.OxcFixtureTestCase
+import com.github.oxc.project.oxcintellijplugin.testutil.terminateServerProcess
 import com.github.oxc.project.oxcintellijplugin.testutil.waitUntil
 import com.intellij.codeWithMe.ClientId
 import com.intellij.codeWithMe.asContextElement
@@ -266,14 +267,6 @@ class ServerLifecycleTest : OxcFixtureTestCase() {
       PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
       Thread.sleep(100)
     }
-  }
-
-  private fun terminateServerProcess(server: LspClient) {
-    val descriptor = server.descriptor as ToolLspClientDescriptor
-    val processHandler = descriptor.processHandlerForTest
-      ?: throw AssertionError("The language server process has not started")
-    val destroy = ApplicationManager.getApplication().executeOnPooledThread { processHandler.destroyProcess() }
-    PlatformTestUtil.waitForFuture(destroy, 30_000)
   }
 
   /**

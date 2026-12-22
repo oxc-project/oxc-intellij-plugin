@@ -1,8 +1,6 @@
 package com.github.oxc.project.oxcintellijplugin.backend.lsp
 
-import com.github.oxc.project.oxcintellijplugin.backend.tool.ToolLspClientDescriptor
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class OxcLspServerRestartListenerTest {
@@ -25,10 +23,5 @@ class OxcLspServerRestartListenerTest {
     listener.serverStopped(true)
 
     assertEquals(0, restartRequests)
-  }
-
-  @Test
-  fun sharedToolDescriptorProvidesTheRestartListener() {
-    assertNotNull(ToolLspClientDescriptor::class.java.getDeclaredMethod("getLspServerListener"))
   }
 }

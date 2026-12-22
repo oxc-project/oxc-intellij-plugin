@@ -1,6 +1,5 @@
 package com.github.oxc.project.oxcintellijplugin.backend.tool
 
-import com.github.oxc.project.oxcintellijplugin.backend.lsp.LspRestartRecoveryCoordinator
 import com.github.oxc.project.oxcintellijplugin.backend.lsp.LspServerRestartPolicy
 import com.github.oxc.project.oxcintellijplugin.backend.lsp.OxcLspServerRestartListener
 import com.github.oxc.project.oxcintellijplugin.backend.lsp.RestartDecision
@@ -37,22 +36,6 @@ class ToolServerStarter(private val project: Project, private val scope: Corouti
 
   private val restartPolicies = ToolDefinition.all.associateWith { LspServerRestartPolicy() }
 
-  private val recoveryCoordinators = ToolDefinition.all.associateWith { definition ->
-    LspRestartRecoveryCoordinator(
-      scheduleDrain = { drain ->
-        ApplicationManager.getApplication().invokeLater(drain, project.disposed)
-      },
-      reconcile = {
-        try {
-          if (!project.isDisposed) recoverUnexpectedlyStoppedServers(definition)
-        }
-        catch (exception: Exception) {
-          thisLogger().warn("Failed to recover ${definition.displayName} language servers", exception)
-        }
-      },
-    )
-  }
-
   /** Called as the client that opened a file. */
   fun clientOpenedFile() {
     clients.add(ClientId.current)
@@ -71,8 +54,14 @@ class ToolServerStarter(private val project: Project, private val scope: Corouti
   }
 
   fun createRestartListener(definition: ToolDefinition): LspServerListener =
-    OxcLspServerRestartListener { recoveryCoordinators.getValue(definition).request() }
+    OxcLspServerRestartListener {
+      ApplicationManager.getApplication().invokeLater({ recoverUnexpectedlyStoppedServers(definition) }, project.disposed)
+    }
 
+  /**
+   * Looks at the current clients instead of the one that stopped, so servers killed together share one
+   * restart: it removes all the stopped clients, and the calls queued for the others find none.
+   */
   @RequiresEdt
   private fun recoverUnexpectedlyStoppedServers(definition: ToolDefinition) {
     if (!definition.settings(project).isEnabled || !TrustedProjects.isProjectTrusted(project)) return

@@ -25,7 +25,8 @@ class SaveActionsOrderTest : OxcFixtureTestCase() {
     myFixture.copyDirectoryToProject("oxlint/highlighting/no-config", "")
     myFixture.copyDirectoryToProject("oxfmt/formatting/nested-config", "")
     myFixture.addFileToProject(".oxlintrc.json", """{ "rules": { "no-var": "error" } }""")
-    val file = myFixture.addFileToProject("fix.js", "var fixed = \"a\"\nconsole.log(fixed)\n").virtualFile
+    // The export makes it a module, because Oxlint doesn't fix a script's top-level `var`.
+    val file = myFixture.addFileToProject("fix.js", "var fixed = \"a\"\nconsole.log(fixed)\nexport {}\n").virtualFile
     OxlintSettings.getInstance(project).state.fixAllOnSave = true
     OxfmtSettings.getInstance(project).state.fixAllOnSave = true
 
@@ -45,7 +46,7 @@ class SaveActionsOrderTest : OxcFixtureTestCase() {
     FileDocumentManager.getInstance().saveAllDocuments()
 
     waitUntil("the fixed and formatted text has been saved") {
-      String(file.contentsToByteArray()) == "// edited\nconst fixed = 'a';\nconsole.log(fixed);\n"
+      String(file.contentsToByteArray()) == "// edited\nconst fixed = 'a';\nconsole.log(fixed);\nexport {};\n"
     }
   }
 }

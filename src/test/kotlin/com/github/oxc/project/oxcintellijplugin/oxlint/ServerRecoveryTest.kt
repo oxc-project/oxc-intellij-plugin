@@ -8,6 +8,7 @@ import com.github.oxc.project.oxcintellijplugin.shared.OxcTool
 import com.github.oxc.project.oxcintellijplugin.shared.OxcToolApi
 import com.github.oxc.project.oxcintellijplugin.testutil.OxcFixtureTestCase
 import com.github.oxc.project.oxcintellijplugin.testutil.terminateServerProcess
+import com.github.oxc.project.oxcintellijplugin.testutil.terminateServerProcessesTogether
 import com.github.oxc.project.oxcintellijplugin.testutil.waitUntil
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.actionSystem.ActionManager
@@ -32,6 +33,15 @@ class ServerRecoveryTest : OxcFixtureTestCase() {
     startServersInTwoRoots()
 
     terminateServerInAAndWaitForNewServers()
+  }
+
+  /** If each of the two stops used up a restart, the limit would be reached before the last round. */
+  fun testServersKilledTogetherShareOneRestart() {
+    startServersInTwoRoots()
+
+    repeat(LspServerRestartPolicy.MAX_RESTARTS) {
+      waitForNewServersAfter { terminateServerProcessesTogether(servers()) }
+    }
   }
 
   fun testServerThatStopsAfterTheLastAllowedRestartStaysStoppedAndTheOtherKeepsRunning() {

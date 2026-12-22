@@ -66,6 +66,7 @@ class ToolServerStarter(private val project: Project, private val scope: Corouti
   private fun recoverUnexpectedlyStoppedServers(definition: ToolDefinition) {
     if (!definition.settings(project).isEnabled || !TrustedProjects.isProjectTrusted(project)) return
 
+    // A server that never initialized, such as one with a broken install, would only fail again.
     val hasInitializedFailure = LspClientManager.getInstance(project).getClients(definition.providerClass).any {
       it.state == LspServerState.ShutdownUnexpectedly && it.initializeResult != null
     }

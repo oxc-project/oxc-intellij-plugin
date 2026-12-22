@@ -5,7 +5,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
-/** Limits recovery requests for a tool to [maxRestarts] within [window]. */
+/** Limits recovery requests for a tool to [maxRestarts] within [window]. Not thread-safe. */
 class LspServerRestartPolicy(
   private val maxRestarts: Int = MAX_RESTARTS,
   private val window: Duration = WINDOW,
@@ -14,7 +14,7 @@ class LspServerRestartPolicy(
 
   private val grantedRestarts = ArrayDeque<ComparableTimeMark>()
 
-  @Synchronized
+  /** Whether a restart is allowed now. If it is, it counts towards the limit. */
   fun requestRestart(): RestartDecision {
     val now = timeSource.markNow()
     while (grantedRestarts.isNotEmpty() && now - grantedRestarts.first() >= window) {

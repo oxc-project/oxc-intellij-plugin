@@ -46,12 +46,10 @@ class ToolLspClientDescriptor(
   @Volatile
   private var serverRun: ServerRun? = null
 
-  @Volatile
-  private var serverProcessHandler: OSProcessHandler? = null
-
   @get:TestOnly
-  val processHandlerForTest: OSProcessHandler?
-    get() = serverProcessHandler
+  @Volatile
+  var processHandlerForTest: OSProcessHandler? = null
+    private set
 
   /**
    * A supported file under the root that also resolves to this [launch]. Otherwise, the first
@@ -94,7 +92,7 @@ class ToolLspClientDescriptor(
     val run = createServerRun()
     serverRun = run
     val process = run.startProcess()
-    serverProcessHandler = process
+    processHandlerForTest = process
     project.service<OutsideConfigWatcher>().watch(definition.tool, configPath()?.fileOutsideWorkspace)
     return process
   }

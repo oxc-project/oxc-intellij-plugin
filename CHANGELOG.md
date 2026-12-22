@@ -8,6 +8,7 @@
 
 - Oxlint diagnostics that cover only a line break, such as `@stylistic/semi` and `@stylistic/comma-dangle` at the end of a line, are now underlined after the line instead of not showing in the editor.
 - Oxlint's and Oxfmt's language servers start again when they stop unexpectedly, such as when `killall node` ends them, instead of staying stopped until a manual restart. After three restarts in a minute, a server that stops again stays stopped until you restart it, which also resets that limit.
+- The Oxfmt code style no longer runs Node.js over and over, using more and more CPU and threads, when files from two folders with their own Oxfmt or Vite+ package are open and share one JavaScript or TypeScript config, such as a `vite.config.ts` at the root of a pnpm workspace.
 
 ## [0.1.0] - 2026-11-19
 

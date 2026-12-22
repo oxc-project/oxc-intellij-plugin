@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
 ### Fixed
 
 - Oxlint diagnostics that cover only a line break, such as `@stylistic/semi` and `@stylistic/comma-dangle` at the end of a line, are now underlined after the line instead of not showing in the editor.
@@ -455,7 +457,8 @@
 - Schema validation for `.oxlintrc.json` configuration files. (Note: Comments within the .oxlintrc.json
   file are supported, however they show as an error within the IDE due to jsonc not being supported by the IDE.)
 
-[Unreleased]: https://github.com/oxc-project/oxc-intellij-plugin/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/oxc-project/oxc-intellij-plugin/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/oxc-project/oxc-intellij-plugin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/oxc-project/oxc-intellij-plugin/compare/v0.0.45...v0.1.0
 [0.0.45]: https://github.com/oxc-project/oxc-intellij-plugin/compare/v0.0.44...v0.0.45
 [0.0.44]: https://github.com/oxc-project/oxc-intellij-plugin/compare/v0.0.43...v0.0.44

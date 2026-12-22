@@ -2,6 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>Boshen/renovate", "helpers:pinGitHubActionDigestsToSemver"],
   "updatePinnedDependencies": true,
+  "platformAutomerge": false,
   "packageRules": [
     {
       "groupName": "java",

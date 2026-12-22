@@ -23,6 +23,7 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.platform.eel.provider.LocalEelDescriptor
 import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.platform.lsp.api.LspClientDescriptor
+import com.intellij.platform.lsp.api.LspServerListener
 import com.intellij.platform.lsp.api.customization.LspCustomization
 import com.intellij.psi.util.CachedValue
 import com.intellij.psi.util.CachedValueProvider
@@ -31,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import org.eclipse.lsp4j.ConfigurationItem
 import org.eclipse.lsp4j.InitializeParams
+import org.jetbrains.annotations.TestOnly
 
 class ToolLspClientDescriptor(
   project: Project,
@@ -43,6 +45,11 @@ class ToolLspClientDescriptor(
 
   @Volatile
   private var serverRun: ServerRun? = null
+
+  @get:TestOnly
+  @Volatile
+  var processHandlerForTest: OSProcessHandler? = null
+    private set
 
   /**
    * A supported file under the root that also resolves to this [launch]. Otherwise, the first
@@ -85,6 +92,7 @@ class ToolLspClientDescriptor(
     val run = createServerRun()
     serverRun = run
     val process = run.startProcess()
+    processHandlerForTest = process
     project.service<OutsideConfigWatcher>().watch(definition.tool, configPath()?.fileOutsideWorkspace)
     return process
   }
@@ -124,6 +132,9 @@ class ToolLspClientDescriptor(
 
   override fun getWorkspaceConfiguration(item: ConfigurationItem): Any? =
     workspaceConfig().takeIf { roots.any { root -> getFileUri(root) == item.scopeUri } }
+
+  override val lspServerListener: LspServerListener =
+    project.service<ToolServerStarter>().createRestartListener(definition)
 
   private fun workspaceConfig(): Map<String, Any?> =
     definition.workspaceConfig(project, configPath()?.serverValue)

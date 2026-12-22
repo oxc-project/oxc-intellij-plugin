@@ -1,13 +1,20 @@
 package com.github.oxc.project.oxcintellijplugin.backend.tool
 
+import com.github.oxc.project.oxcintellijplugin.backend.lsp.LspServerRestartPolicy
+import com.github.oxc.project.oxcintellijplugin.backend.lsp.OxcLspServerRestartListener
+import com.github.oxc.project.oxcintellijplugin.backend.lsp.RestartDecision
 import com.intellij.codeWithMe.ClientId
 import com.intellij.codeWithMe.asContextElement
 import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.platform.lsp.api.LspClientManager
+import com.intellij.platform.lsp.api.LspServerListener
+import com.intellij.platform.lsp.api.LspServerState
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +34,8 @@ class ToolServerStarter(private val project: Project, private val scope: Corouti
 
   private val clients: MutableSet<ClientId> = ConcurrentHashMap.newKeySet()
 
+  private val restartPolicies = ToolDefinition.all.associateWith { LspServerRestartPolicy() }
+
   /** Called as the client that opened a file. */
   fun clientOpenedFile() {
     clients.add(ClientId.current)
@@ -39,8 +48,48 @@ class ToolServerStarter(private val project: Project, private val scope: Corouti
    */
   @RequiresEdt
   fun restart(definition: ToolDefinition) {
+    // The public manager only exposes a provider-wide stop, so every open root is restored together.
     LspClientManager.getInstance(project).stopClients(definition.providerClass)
     startForOpenFiles(listOf(definition))
+  }
+
+  /**
+   * For a restart that the user asks for. Not part of [restart], because a config file change also calls
+   * that, and a file that keeps changing would then keep a crashing server restarting.
+   */
+  @RequiresEdt
+  fun resetRestartBudget(definition: ToolDefinition) {
+    restartPolicies.getValue(definition).reset()
+  }
+
+  fun createRestartListener(definition: ToolDefinition): LspServerListener =
+    OxcLspServerRestartListener {
+      ApplicationManager.getApplication().invokeLater({ recoverUnexpectedlyStoppedServers(definition) }, project.disposed)
+    }
+
+  /**
+   * Looks at the current clients instead of the one that stopped, so servers killed together share one
+   * restart: it removes all the stopped clients, and the calls queued for the others find none.
+   */
+  @RequiresEdt
+  private fun recoverUnexpectedlyStoppedServers(definition: ToolDefinition) {
+    if (!definition.settings(project).isEnabled || !TrustedProjects.isProjectTrusted(project)) return
+
+    // A server that never initialized, such as one with a broken install, would only fail again.
+    val hasInitializedFailure = LspClientManager.getInstance(project).getClients(definition.providerClass).any {
+      it.state == LspServerState.ShutdownUnexpectedly && it.initializeResult != null
+    }
+    if (!hasInitializedFailure) return
+
+    when (restartPolicies.getValue(definition).requestRestart()) {
+      RestartDecision.RESTART -> {
+        thisLogger().info("${definition.displayName} language server stopped unexpectedly, restarting the tool")
+        restart(definition)
+      }
+      RestartDecision.BUDGET_EXHAUSTED -> thisLogger().warn(
+        "${definition.displayName} language server restart budget exhausted after " +
+          "${LspServerRestartPolicy.MAX_RESTARTS} restarts within ${LspServerRestartPolicy.WINDOW}; leaving it stopped")
+    }
   }
 
   fun startForOpenFiles(definitions: List<ToolDefinition> = ToolDefinition.all) {

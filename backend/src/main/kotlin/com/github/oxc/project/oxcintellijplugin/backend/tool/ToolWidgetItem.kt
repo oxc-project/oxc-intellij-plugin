@@ -5,6 +5,8 @@ import com.github.oxc.project.oxcintellijplugin.shared.OxcIcons
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.AnActionWrapper
+import com.intellij.openapi.components.service
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAwareAction
@@ -29,6 +31,19 @@ internal class ToolWidgetItem(
 
   override fun createWidgetMainAction(): AnAction =
     DumbAwareAction.create(widgetActionText, OxcIcons.OxcRound, ::openSettings)
+
+  /**
+   * The platform restarts the server itself, so nothing else tells the plugin that the user asked for it.
+   * The button is Stop for some servers, and resetting the budget then does no harm.
+   */
+  override fun createStopOrRestartAction(): AnAction? = super.createStopOrRestartAction()?.let {
+    object : AnActionWrapper(it) {
+      override fun actionPerformed(e: AnActionEvent) {
+        lspClient.project.service<ToolServerStarter>().resetRestartBudget(definition)
+        super.actionPerformed(e)
+      }
+    }
+  }
 
   /** After the platform's own buttons, where its settings button would be. */
   override fun createWidgetInlineActions(): List<AnAction> =

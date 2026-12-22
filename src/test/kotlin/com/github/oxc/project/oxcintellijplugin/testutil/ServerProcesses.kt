@@ -28,8 +28,12 @@ fun terminateServerProcessesTogether(servers: Collection<LspClient>) {
   }
 }
 
+/**
+ * Forced, because `ProcessHandler.destroyProcess` only sends Ctrl+C on Windows at first, which a Node script can
+ * survive.
+ */
 private fun destroyServerProcess(server: LspClient): Future<*> {
   val processHandler = (server.descriptor as ToolLspClientDescriptor).processHandlerForTest
                        ?: throw AssertionError("The language server process has not started")
-  return ApplicationManager.getApplication().executeOnPooledThread { processHandler.destroyProcess() }
+  return ApplicationManager.getApplication().executeOnPooledThread { processHandler.process.destroyForcibly() }
 }

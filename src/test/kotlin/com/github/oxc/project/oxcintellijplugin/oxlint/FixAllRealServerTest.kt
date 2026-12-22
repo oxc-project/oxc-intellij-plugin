@@ -24,7 +24,9 @@ import kotlin.io.path.writeText
 
 /**
  * Starts a real Oxlint server. Needs Node on PATH and `npm ci` run in the fixture folder. `no-var` has a
- * safe fix. The server's Fix All leaves `no-debugger` alone at every fix kind, as it only has a suggestion.
+ * safe fix, but only in a module: Oxlint 1.96.0 and later don't fix a script's top-level `var`, so the files
+ * have an `export`. The server's Fix All leaves `no-debugger` alone at every fix kind, as it only has a
+ * suggestion.
  */
 @TestDataPath("\$CONTENT_ROOT/testData/oxlint/highlighting")
 class FixAllRealServerTest : OxcFixtureTestCase() {
@@ -37,7 +39,7 @@ class FixAllRealServerTest : OxcFixtureTestCase() {
     myFixture.testDataPath = "src/test/testData/oxlint/highlighting"
     myFixture.copyDirectoryToProject("no-config", "")
     myFixture.addFileToProject(".oxlintrc.json", """{ "rules": { "no-var": "error", "no-debugger": "error" } }""")
-    file = myFixture.addFileToProject("fix.js", "var fixed = 1;\nconsole.log(fixed);\ndebugger;\n").virtualFile
+    file = myFixture.addFileToProject("fix.js", "var fixed = 1;\nconsole.log(fixed);\ndebugger;\nexport {};\n").virtualFile
   }
 
   fun testOpenFileIsFixed() {
@@ -45,20 +47,20 @@ class FixAllRealServerTest : OxcFixtureTestCase() {
 
     assertEquals(OxcFixAllResult.Applied, runFixAll())
 
-    assertEquals("const fixed = 1;\nconsole.log(fixed);\ndebugger;\n", myFixture.editor.document.text)
+    assertEquals("const fixed = 1;\nconsole.log(fixed);\ndebugger;\nexport {};\n", myFixture.editor.document.text)
   }
 
   fun testClosedFileIsFixedAndSaved() {
     assertEquals(OxcFixAllResult.Applied, runFixAll())
 
-    assertEquals("const fixed = 1;\nconsole.log(fixed);\ndebugger;\n", String(file.contentsToByteArray()))
+    assertEquals("const fixed = 1;\nconsole.log(fixed);\ndebugger;\nexport {};\n", String(file.contentsToByteArray()))
   }
 
   /** No server runs for a closed file, and the platform can't start one behind the action's modal dialog. */
   fun testClosedFileIsFixedThroughTheAction() {
     assertEquals("Fixes applied successfully", runAction().title)
 
-    assertEquals("const fixed = 1;\nconsole.log(fixed);\ndebugger;\n", String(file.contentsToByteArray()))
+    assertEquals("const fixed = 1;\nconsole.log(fixed);\ndebugger;\nexport {};\n", String(file.contentsToByteArray()))
   }
 
   fun testOpenFileIsFixedThroughTheAction() {
@@ -66,7 +68,7 @@ class FixAllRealServerTest : OxcFixtureTestCase() {
 
     assertEquals("Fixes applied successfully", runAction().title)
 
-    assertEquals("const fixed = 1;\nconsole.log(fixed);\ndebugger;\n", myFixture.editor.document.text)
+    assertEquals("const fixed = 1;\nconsole.log(fixed);\ndebugger;\nexport {};\n", myFixture.editor.document.text)
   }
 
   /**
@@ -75,12 +77,12 @@ class FixAllRealServerTest : OxcFixtureTestCase() {
    */
   fun testClosedFileChangedOnDiskIsFixedFromTheDisk() {
     val staleDocument = FileDocumentManager.getInstance().getDocument(file)
-    file.toNioPath().writeText("var changed = 2;\nconsole.log(changed);\n")
+    file.toNioPath().writeText("var changed = 2;\nconsole.log(changed);\nexport {};\n")
 
     assertEquals(OxcFixAllResult.Applied, runFixAll())
 
-    assertEquals("const changed = 2;\nconsole.log(changed);\n", file.toNioPath().readText())
-    assertEquals("const changed = 2;\nconsole.log(changed);\n", staleDocument?.text)
+    assertEquals("const changed = 2;\nconsole.log(changed);\nexport {};\n", file.toNioPath().readText())
+    assertEquals("const changed = 2;\nconsole.log(changed);\nexport {};\n", staleDocument?.text)
   }
 
   fun testDangerousFixKindAppliesFixes() {
@@ -114,7 +116,7 @@ class FixAllRealServerTest : OxcFixtureTestCase() {
     }
 
     // Exactly what was typed, so a save that wrote nothing fails too.
-    assertEquals("// edited\nvar fixed = 1;\nconsole.log(fixed);\ndebugger;\n", typed)
+    assertEquals("// edited\nvar fixed = 1;\nconsole.log(fixed);\ndebugger;\nexport {};\n", typed)
     assertFalse("The document should have been saved", FileDocumentManager.getInstance().isFileModified(file))
     assertEquals(typed, String(file.contentsToByteArray()))
   }

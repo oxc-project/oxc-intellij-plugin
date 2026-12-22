@@ -53,6 +53,15 @@ class ToolServerStarter(private val project: Project, private val scope: Corouti
     startForOpenFiles(listOf(definition))
   }
 
+  /**
+   * For a restart that the user asks for. Not part of [restart], because a config file change also calls
+   * that, and a file that keeps changing would then keep a crashing server restarting.
+   */
+  @RequiresEdt
+  fun resetRestartBudget(definition: ToolDefinition) {
+    restartPolicies.getValue(definition).reset()
+  }
+
   fun createRestartListener(definition: ToolDefinition): LspServerListener =
     OxcLspServerRestartListener {
       ApplicationManager.getApplication().invokeLater({ recoverUnexpectedlyStoppedServers(definition) }, project.disposed)

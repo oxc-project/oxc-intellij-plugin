@@ -4,16 +4,26 @@ import com.github.oxc.project.oxcintellijplugin.backend.lsp.LspServerRestartPoli
 import com.github.oxc.project.oxcintellijplugin.backend.oxlint.lsp.OxlintLspIntegrationProvider
 import com.github.oxc.project.oxcintellijplugin.backend.oxlint.settings.OxlintSettings
 import com.github.oxc.project.oxcintellijplugin.shared.ConfigurationMode
+import com.github.oxc.project.oxcintellijplugin.shared.OxcTool
+import com.github.oxc.project.oxcintellijplugin.shared.OxcToolApi
 import com.github.oxc.project.oxcintellijplugin.testutil.OxcFixtureTestCase
 import com.github.oxc.project.oxcintellijplugin.testutil.terminateServerProcess
 import com.github.oxc.project.oxcintellijplugin.testutil.waitUntil
+import com.intellij.icons.AllIcons
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.ex.ActionUtil
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.platform.lsp.api.LspClient
 import com.intellij.platform.lsp.api.LspClientManager
 import com.intellij.platform.lsp.api.LspServerState
+import com.intellij.platform.project.projectId
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.TestActionEvent
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.coroutines.runBlocking
 
 /** Uses a server with scripted answers. Needs Node on PATH. */
 class ServerRecoveryTest : OxcFixtureTestCase() {
@@ -36,6 +46,34 @@ class ServerRecoveryTest : OxcFixtureTestCase() {
 
     assertEquals(lastServers, servers().toSet())
     assertEquals(listOf("b"), runningRoots())
+  }
+
+  fun testRestartActionResetsTheRestartLimit() {
+    startServersInTwoRoots()
+    repeat(LspServerRestartPolicy.MAX_RESTARTS) { terminateServerInAAndWaitForNewServers() }
+
+    waitForNewServersAfter {
+      val projectId = project.projectId()
+      val restart = ApplicationManager.getApplication().executeOnPooledThread {
+        runBlocking { OxcToolApi.getInstance().restart(projectId, OxcTool.OXLINT) }
+      }
+      PlatformTestUtil.waitForFuture(restart, 30_000)
+    }
+
+    terminateServerInAAndWaitForNewServers()
+  }
+
+  fun testWidgetRestartButtonResetsTheRestartLimit() {
+    startServersInTwoRoots()
+    repeat(LspServerRestartPolicy.MAX_RESTARTS) { terminateServerInAAndWaitForNewServers() }
+    val restartedServer = serverIn("a")
+
+    clickWidgetRestartButton(restartedServer)
+    waitUntil("the restarted root has a new server") {
+      runningRoots() == listOf("a", "b") && serverIn("a") !== restartedServer
+    }
+
+    terminateServerInAAndWaitForNewServers()
   }
 
   fun testServerThatFailsToInitializeIsNotRestarted() {
@@ -64,12 +102,25 @@ class ServerRecoveryTest : OxcFixtureTestCase() {
   }
 
   /** The platform can only stop all of a tool's servers, so the healthy one is replaced too. */
-  private fun terminateServerInAAndWaitForNewServers() {
+  private fun terminateServerInAAndWaitForNewServers() =
+    waitForNewServersAfter { terminateServerProcess(serverIn("a")) }
+
+  private fun waitForNewServersAfter(action: () -> Unit) {
     val earlier = servers().toSet()
-    terminateServerProcess(serverIn("a"))
+    action()
     waitUntil("both roots have a new server") {
       runningRoots() == listOf("a", "b") && servers().none { it in earlier }
     }
+  }
+
+  /** The new UI puts the buttons on the item's action, and the old UI makes the item a group of them. */
+  private fun clickWidgetRestartButton(server: LspClient) {
+    val file = myFixture.findFileInTempDir("${rootName(server)}/index.js")
+    val item = OxlintLspIntegrationProvider().createWidgetItem(server, file).createWidgetAction()
+    val buttons = item.templatePresentation.getClientProperty(ActionUtil.INLINE_ACTIONS)
+                  ?: (item as DefaultActionGroup).getChildren(ActionManager.getInstance()).toList()
+    val restart = buttons.single { it.templatePresentation.icon === AllIcons.Actions.StopAndRestart }
+    restart.actionPerformed(TestActionEvent.createTestEvent(restart))
   }
 
   /** Gives a restart the time to happen, so that its absence means something. */

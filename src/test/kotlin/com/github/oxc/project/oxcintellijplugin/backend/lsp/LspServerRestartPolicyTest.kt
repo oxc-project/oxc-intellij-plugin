@@ -28,6 +28,16 @@ class LspServerRestartPolicyTest {
   }
 
   @Test
+  fun reset_allowsTheFullBudgetAgain() {
+    repeat(4) { policy.requestRestart() }
+
+    policy.reset()
+
+    repeat(3) { assertEquals(RestartDecision.RESTART, policy.requestRestart()) }
+    assertEquals(RestartDecision.BUDGET_EXHAUSTED, policy.requestRestart())
+  }
+
+  @Test
   fun restartBudgetRecoversAfterItsWindow() {
     val oneRestartPolicy = LspServerRestartPolicy(maxRestarts = 1, window = 1.seconds, timeSource = timeSource)
     assertEquals(RestartDecision.RESTART, oneRestartPolicy.requestRestart())

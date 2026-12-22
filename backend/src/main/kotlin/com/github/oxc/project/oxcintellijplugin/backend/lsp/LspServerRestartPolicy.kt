@@ -26,6 +26,9 @@ class LspServerRestartPolicy(
     return RestartDecision.RESTART
   }
 
+  /** Forgets the earlier restarts, so that the full limit is available again. */
+  fun reset() = grantedRestarts.clear()
+
   companion object {
     const val MAX_RESTARTS = 3
     val WINDOW = 1.minutes

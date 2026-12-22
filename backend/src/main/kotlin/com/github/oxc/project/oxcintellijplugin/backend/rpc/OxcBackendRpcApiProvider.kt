@@ -73,7 +73,10 @@ private class OxcToolApiImpl : OxcToolApi {
   override suspend fun restart(projectId: ProjectId, tool: OxcTool) {
     val project = projectId.findProjectOrNull() ?: return
     withContext(Dispatchers.EDT) {
-      project.service<ToolServerStarter>().restart(ToolDefinition.of(tool))
+      val starter = project.service<ToolServerStarter>()
+      val definition = ToolDefinition.of(tool)
+      starter.resetRestartBudget(definition)
+      starter.restart(definition)
     }
   }
 
